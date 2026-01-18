@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Jmf\SimpleCache\Storage;
 
 use Override;
@@ -48,7 +50,7 @@ class VolatileStorage implements StorageInterface
         foreach ($keys as $key) {
             $entry = $this->get($key);
 
-            if ($entry !== null) {
+            if ($entry instanceof CacheEntry) {
                 $entries[] = $entry;
             }
         }

@@ -1,6 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Jmf\SimpleCache\Storage;
+
+use Webmozart\Assert\Assert;
 
 readonly class CacheEntries
 {
@@ -12,6 +16,7 @@ readonly class CacheEntries
         private int $creationTimestamp,
         private ?int $expirationTimestamp,
     ) {
+        Assert::isMap($values);
     }
 
     /**

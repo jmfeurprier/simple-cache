@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Jmf\SimpleCache\Storage;
 
 use Jmf\SimpleCache\Exception\CacheException;
@@ -9,7 +11,8 @@ use Override;
 readonly class MemcachedStorage implements StorageInterface
 {
     private const string HOST_DEFAULT = '127.0.0.1';
-    private const int    PORT_DEFAULT = 11211;
+
+    private const int PORT_DEFAULT = 11211;
 
     /**
      * @throws CacheException
@@ -31,6 +34,9 @@ readonly class MemcachedStorage implements StorageInterface
         return new self($memcached);
     }
 
+    /**
+     * @throws CacheException
+     */
     public static function createFromConnection(Memcached $connection): self
     {
         return new self($connection);
@@ -51,10 +57,7 @@ readonly class MemcachedStorage implements StorageInterface
         $expirationTimestamp = $this->getExpirationTimestamp($cacheEntry->getExpirationTimestamp());
 
         if (!$this->connection->set($cacheEntry->getKey(), $cacheEntry, $expirationTimestamp)) {
-            $code    = $this->connection->getResultCode();
-            $message = $this->connection->getResultMessage();
-
-            $this->failure("Failed to store cache entry into Memcached server: #{$code} - {$message}");
+            throw new CacheException('Failed storing cache entry into Memcached server.');
         }
     }
 
@@ -64,10 +67,7 @@ readonly class MemcachedStorage implements StorageInterface
         $expirationTimestamp = $this->getExpirationTimestamp($cacheEntries->getExpirationTimestamp());
 
         if (!$this->connection->setMulti($cacheEntries->getValues(), $expirationTimestamp)) {
-            $code    = $this->connection->getResultCode();
-            $message = $this->connection->getResultMessage();
-
-            $this->failure("Failed to store cache entry into Memcached server: #{$code} - {$message}");
+            throw new CacheException('Failed storing multiple cache entries into Memcached server.');
         }
     }
 
@@ -89,7 +89,7 @@ readonly class MemcachedStorage implements StorageInterface
             return $result;
         }
 
-        throw new CacheException('Unexpected cache data type retrieved.');
+        throw new CacheException('Unexpected cache entry type retrieved.');
     }
 
     #[Override]
@@ -98,7 +98,7 @@ readonly class MemcachedStorage implements StorageInterface
         $result = $this->connection->getMulti((array) $keys);
 
         if (!is_iterable($result)) {
-            throw new CacheException('Failed to retrieve data from cache.');
+            throw new CacheException('Failed retrieving data from Memcached server.');
         }
 
         $cacheEntries = [];
@@ -119,13 +119,13 @@ readonly class MemcachedStorage implements StorageInterface
     #[Override]
     public function has(string $key): bool
     {
-        return (null !== $this->get($key));
+        return ($this->get($key) instanceof CacheEntry);
     }
 
     #[Override]
     public function delete(string $key): void
     {
-        static $expectedResultCodes = [
+        $expectedResultCodes = [
             Memcached::RES_SUCCESS,
             Memcached::RES_NOTFOUND,
         ];
@@ -133,7 +133,7 @@ readonly class MemcachedStorage implements StorageInterface
         $this->connection->delete($key);
 
         if (!in_array($this->connection->getResultCode(), $expectedResultCodes, true)) {
-            $this->failure('Failed to delete cache entry from Memcached server.');
+            throw new CacheException('Failed deleting cache entry from Memcached server.');
         }
     }
 
@@ -142,14 +142,14 @@ readonly class MemcachedStorage implements StorageInterface
     {
         $results = $this->connection->deleteMulti((array) $keys);
 
-        static $expectedResultCodes = [
+        $expectedResultCodes = [
             true,
             Memcached::RES_NOTFOUND,
         ];
 
         foreach ($results as $result) {
             if (!in_array($result, $expectedResultCodes, true)) {
-                $this->failure('Failed to delete cache entries from Memcached server.');
+                throw new CacheException('Failed deleting multiple cache entries from Memcached server.');
             }
         }
     }
@@ -158,7 +158,7 @@ readonly class MemcachedStorage implements StorageInterface
     public function clear(): void
     {
         if (!$this->connection->flush()) {
-            $this->failure('Failed to flush Memcached content.');
+            throw new CacheException('Failed flushing Memcached content.');
         }
     }
 
@@ -170,16 +170,5 @@ readonly class MemcachedStorage implements StorageInterface
         if (!extension_loaded('memcached')) {
             throw new CacheException('Memcached extension is not loaded.');
         }
-    }
-
-    /**
-     * @throws CacheException
-     */
-    private function failure(string $message): void
-    {
-        $resultCode    = $this->connection->getResultCode();
-        $resultMessage = $this->connection->getResultMessage();
-
-        throw new CacheException("{$message} << #{$resultCode} {$resultMessage}");
     }
 }

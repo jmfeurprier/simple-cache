@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Jmf\SimpleCache;
 
 use DateInterval;
@@ -32,32 +34,37 @@ readonly class Cache implements CacheInterface
         string $key,
         mixed $default = null,
     ): mixed {
-        $entry = null;
+        $cacheEntry = null;
 
         try {
-            $entry = $this->storage->get($key);
+            $cacheEntry = $this->storage->get($key);
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed retrieving cache content for key '{$key}'.",
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   sprintf("Failed retrieving cache content for key '%s'.", $key),
+                exception: $e,
             );
         }
 
-        if (null === $entry) {
+        if (!$cacheEntry instanceof CacheEntry) {
             return $default;
         }
 
-        if (null !== $entry->getExpirationTimestamp()) {
-            $nowTimestamp = $this->clock->now()->getTimestamp();
-
-            if ($nowTimestamp > $entry->getExpirationTimestamp()) {
-                return $default;
-            }
+        if ($this->isExpired($cacheEntry)) {
+            return $default;
         }
 
-        return $entry->getContent();
+        return $cacheEntry->getContent();
+    }
+
+    private function isExpired(CacheEntry $cacheEntry): bool
+    {
+        if (null === $cacheEntry->getExpirationTimestamp()) {
+            return false;
+        }
+
+        $nowTimestamp = $this->clock->now()->getTimestamp();
+
+        return ($nowTimestamp > $cacheEntry->getExpirationTimestamp());
     }
 
     #[Override]
@@ -68,7 +75,7 @@ readonly class Cache implements CacheInterface
     ): bool {
         $creationDateTime = $this->clock->now();
 
-        $entry = new CacheEntry(
+        $cacheEntry = new CacheEntry(
             $key,
             $value,
             $creationDateTime->getTimestamp(),
@@ -76,13 +83,11 @@ readonly class Cache implements CacheInterface
         );
 
         try {
-            $this->storage->set($entry);
+            $this->storage->set($cacheEntry);
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed setting cache content for key '{$key}'.",
-                [
-                    'exception' => $e,
-                ],
+            $this->log(
+                message:   sprintf("Failed setting cache content for key '%s'.", $key),
+                exception: $e,
             );
 
             return false;
@@ -97,11 +102,9 @@ readonly class Cache implements CacheInterface
         try {
             $this->storage->delete($key);
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed deleting cache entry '{$key}'.",
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   sprintf("Failed deleting cache entry '%s'.", $key),
+                exception: $e,
             );
 
             return false;
@@ -116,11 +119,9 @@ readonly class Cache implements CacheInterface
         try {
             $this->storage->clear();
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed clearing cache.",
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   'Failed clearing cache.',
+                exception: $e,
             );
 
             return false;
@@ -139,11 +140,9 @@ readonly class Cache implements CacheInterface
         try {
             $cacheEntries = $this->storage->getMultiple($keys);
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed retrieving cache content.",
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   'Failed retrieving cache content.',
+                exception: $e,
             );
         }
 
@@ -160,6 +159,9 @@ readonly class Cache implements CacheInterface
         return $results;
     }
 
+    /**
+     * @param iterable<string, mixed> $values
+     */
     #[Override]
     public function setMultiple(
         iterable $values,
@@ -170,17 +172,15 @@ readonly class Cache implements CacheInterface
         try {
             $this->storage->setMultiple(
                 new CacheEntries(
-                    (array) $values,
+                    iterator_to_array($values),
                     $creationDateTime->getTimestamp(),
                     $this->getExpirationTimestamp($creationDateTime, $ttl),
-                )
+                ),
             );
         } catch (Throwable $e) {
-            $this->logger->critical(
-                'Failed adding content to cache.',
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   'Failed adding content to cache.',
+                exception: $e,
             );
 
             return false;
@@ -195,11 +195,9 @@ readonly class Cache implements CacheInterface
         try {
             $this->storage->deleteMultiple($keys);
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed deleting cache content.",
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   'Failed deleting cache content.',
+                exception: $e,
             );
 
             return false;
@@ -214,13 +212,10 @@ readonly class Cache implements CacheInterface
         try {
             return $this->storage->has($key);
         } catch (Throwable $e) {
-            $this->logger->critical(
-                "Failed determining cache entry existence.",
-                [
-                    'exception' => $e,
-                ]
+            $this->log(
+                message:   sprintf("Failed querying cache entry existence for key '%s'.", $key),
+                exception: $e,
             );
-
         }
 
         return false;
@@ -250,5 +245,17 @@ readonly class Cache implements CacheInterface
         }
 
         return $creationDateTime->getTimestamp() + $ttl;
+    }
+
+    private function log(
+        string $message,
+        ?Throwable $exception = null,
+    ): void {
+        $this->logger->critical(
+            $message,
+            [
+                'exception' => $exception,
+            ],
+        );
     }
 }

@@ -1,6 +1,22 @@
 parameters:
-	level: 9
-	paths:
-		- ../src
-		- ../tests
-	tmpDir: ../var/cache/phpstan
+    exceptions:
+        check:
+            missingCheckedExceptionInThrows: true
+            tooWideThrowType: true
+        uncheckedExceptionClasses:
+            - 'Error'
+            - 'LogicException'
+            - 'RuntimeException'
+        uncheckedExceptionRegexes:
+            - '|^PHPUnit\\|'
+    ignoreErrors:
+        -
+            message: '#^Method .+ throws checked exception .+ but it''s missing from the PHPDoc @throws tag\.$#'
+            paths:
+                - '../tests/*'
+    level: 10
+    paths:
+        - ../src/
+        - ../tests/
+    tmpDir: ../var/cache/phpstan
+    treatPhpDocTypesAsCertain: false

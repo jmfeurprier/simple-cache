@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Jmf\SimpleCache\Storage;
 
 use Jmf\SimpleCache\Exception\CacheException;
@@ -18,31 +20,68 @@ class FileSystemStorage implements StorageInterface
     #[Override]
     public function set(CacheEntry $cacheEntry): void
     {
-        $cacheFilePath = $this->getCacheFilePath($cacheEntry->getKey());
-        $packedEntry   = serialize($cacheEntry);
-
-        if (false === file_put_contents($cacheFilePath, $packedEntry)) {
-            throw new CacheException('Failed to store cache entry.');
-        }
+        $this->doSet($cacheEntry);
     }
 
     #[Override]
     public function setMultiple(CacheEntries $cacheEntries): void
     {
         foreach ($cacheEntries->getValues() as $key => $content) {
-            $this->set(
+            $this->doSet(
                 new CacheEntry(
                     $key,
                     $content,
                     $cacheEntries->getCreationTimestamp(),
                     $cacheEntries->getExpirationTimestamp(),
-                )
+                ),
+            );
+        }
+    }
+
+    /**
+     * @throws CacheException
+     */
+    private function doSet(CacheEntry $cacheEntry): void
+    {
+        $cacheFilePath = $this->getCacheFilePath($cacheEntry->getKey());
+        $packedEntry   = serialize($cacheEntry);
+
+        if (false === file_put_contents($cacheFilePath, $packedEntry)) {
+            throw new CacheException(
+                sprintf(
+                    'Failed storing cache entry to %s',
+                    $cacheFilePath,
+                ),
             );
         }
     }
 
     #[Override]
     public function get(string $key): ?CacheEntry
+    {
+        return $this->doGet($key);
+    }
+
+    #[Override]
+    public function getMultiple(iterable $keys): iterable
+    {
+        $entries = [];
+
+        foreach ($keys as $key) {
+            $entry = $this->doGet($key);
+
+            if ($entry instanceof CacheEntry) {
+                $entries[] = $entry;
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @throws CacheException
+     */
+    private function doGet(string $key): ?CacheEntry
     {
         $cacheFilePath = $this->getCacheFilePath($key);
 
@@ -55,7 +94,12 @@ class FileSystemStorage implements StorageInterface
 
         // File read failure?
         if (false === $fileContent) {
-            throw new CacheException('Failed to read cache file.');
+            throw new CacheException(
+                sprintf(
+                    'Failed reading cache file %s',
+                    $cacheFilePath,
+                ),
+            );
         }
 
         $cacheEntry = unserialize($fileContent);
@@ -64,23 +108,12 @@ class FileSystemStorage implements StorageInterface
             return $cacheEntry;
         }
 
-        throw new CacheException('Failed to read cache file.');
-    }
-
-    #[Override]
-    public function getMultiple(iterable $keys): iterable
-    {
-        $entries = [];
-
-        foreach ($keys as $key) {
-            $entry = $this->get($key);
-
-            if (null !== $entry) {
-                $entries[] = $entry;
-            }
-        }
-
-        return $entries;
+        throw new CacheException(
+            sprintf(
+                'Failed reading cache file %s',
+                $cacheFilePath,
+            ),
+        );
     }
 
     #[Override]
@@ -94,34 +127,52 @@ class FileSystemStorage implements StorageInterface
     #[Override]
     public function delete(string $key): void
     {
-        $cacheFilePath = $this->getCacheFilePath($key);
-
-        if (!unlink($cacheFilePath)) {
-            throw new CacheException("Failed to delete cache file '{$cacheFilePath}'.");
-        }
+        $this->doDelete($key);
     }
 
     #[Override]
     public function deleteMultiple(iterable $keys): void
     {
         foreach ($keys as $key) {
-            $this->delete($key);
+            $this->doDelete($key);
+        }
+    }
+
+    /**
+     * @throws CacheException
+     */
+    private function doDelete(string $key): void
+    {
+        $cacheFilePath = $this->getCacheFilePath($key);
+
+        if (!unlink($cacheFilePath)) {
+            throw new CacheException(
+                sprintf(
+                    'Failed deleting cache file %s',
+                    $cacheFilePath,
+                ),
+            );
         }
     }
 
     #[Override]
     public function clear(): void
     {
-        $mask  = '*' . self::CACHE_FILE_SUFFIX;
-        $paths = glob($this->basePath . $mask);
+        $mask           = '*' . self::CACHE_FILE_SUFFIX;
+        $cacheFilePaths = glob($this->basePath . $mask);
 
-        if (!is_iterable($paths)) {
-            throw new CacheException("Failed to delete cache files.");
+        if (!is_iterable($cacheFilePaths)) {
+            throw new CacheException('Failed deleting cache files.');
         }
 
-        foreach ($paths as $cacheFilePath) {
+        foreach ($cacheFilePaths as $cacheFilePath) {
             if (!unlink($cacheFilePath)) {
-                throw new CacheException("Failed to delete cache file '{$cacheFilePath}'.");
+                throw new CacheException(
+                    sprintf(
+                        'Failed deleting cache file at %s',
+                        $cacheFilePath,
+                    ),
+                );
             }
         }
     }

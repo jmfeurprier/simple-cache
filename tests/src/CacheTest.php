@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Jmf\SimpleCache;
 
 use DateTimeImmutable;
@@ -11,13 +13,11 @@ use PHPUnit\Framework\TestCase;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
-class CacheTest extends TestCase
+final class CacheTest extends TestCase
 {
     private StorageInterface & MockObject $storage;
 
     private ClockInterface & MockObject $clock;
-
-    private LoggerInterface & MockObject $logger;
 
     private Cache $cache;
 
@@ -26,12 +26,12 @@ class CacheTest extends TestCase
     {
         $this->storage = $this->createMock(StorageInterface::class);
         $this->clock   = $this->createMock(ClockInterface::class);
-        $this->logger  = $this->createMock(LoggerInterface::class);
+        $logger        = $this->createStub(LoggerInterface::class);
 
         $this->cache = new Cache(
             $this->storage,
             $this->clock,
-            $this->logger,
+            $logger,
         );
     }
 
@@ -39,7 +39,7 @@ class CacheTest extends TestCase
     {
         $key     = 'foo';
         $content = 'bar';
-        $now     = new DateTimeImmutable();
+        $now     = $this->createStub(DateTimeImmutable::class);
 
         $cacheEntry = new CacheEntry($key, $content, $now->getTimestamp(), null);
 
@@ -52,6 +52,6 @@ class CacheTest extends TestCase
 
         $result = $this->cache->get($key);
 
-        $this->assertSame($content, $result);
+        self::assertSame($content, $result);
     }
 }
